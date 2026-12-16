@@ -1,4 +1,4 @@
-name: Download Video and Upload to Buzzheavier
+name: Download Video to GitHub Release
 
 on:
   workflow_dispatch:
@@ -12,8 +12,11 @@ on:
         required: true
         default: 'video.mp4'
 
+permissions:
+  contents: write
+
 jobs:
-  transfer:
+  download-and-release:
     runs-on: ubuntu-latest
 
     steps:
@@ -28,17 +31,22 @@ jobs:
             "$VIDEO_URL"
           ls -lh "$FILENAME"
 
-      - name: Upload to Buzzheavier
+      - name: Upload to GitHub Releases
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FILENAME: ${{ github.event.inputs.filename }}
+          TAG: download-${{ github.run_id }}
         run: |
-          RESPONSE=$(curl -sS --fail -T "$FILENAME" "https://w.buzzheavier.com/${FILENAME}")
-          echo "Raw response: $RESPONSE"
+          gh release create "$TAG" "$FILENAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Download ($TAG)" \
+            --notes "Uploaded via GitHub Actions"
 
-          FILE_ID=$(echo "$RESPONSE" | jq -r '.data.id // empty')
-          if [ -n "$FILE_ID" ]; then
-            echo "Download URL: https://buzzheavier.com/${FILE_ID}"
-          else
-            echo "Upload finished, but could not parse file ID from response."
-            exit 1
-          fi
+          DOWNLOAD_URL=$(gh release view "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json assets \
+            --jq '.assets[0].url')
+
+          echo "Direct Download URL: $DOWNLOAD_URL"
+          echo "### Direct Download Ready" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download ${FILENAME}](${DOWNLOAD_URL})" >> "$GITHUB_STEP_SUMMARY"

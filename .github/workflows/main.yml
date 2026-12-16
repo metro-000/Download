@@ -1,0 +1,44 @@
+name: Download Video and Upload to Buzzheavier
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: 'Direct video URL to download'
+        required: true
+        default: 'https://video-downloads.googleusercontent.com/ADGPM2kb889B9S34V1PzsZUlz4uRgw97hCCkqI7N0P5XWy8YoG8LAfMVM06QjVtoGaaK7dB17GOW9eB1gLN1_eF-6e3rNdr8-0yM-hcFb6L_oe94tMI223PsHzoPIMBnxGJAEVVUrzXYnWI1lNWJt9OUlTzxsgONGOWjnJ61pMlkJ7IA7txVWSn95XzLYvrGoqfxdFZpExfrgOWKL2m50k6GDfMqI1hFmd0u7BWIJaNj0EbYfJbxAjuF8AiSKKtEke4fWnwXXzK45yeudusYfUUSnoCfwCjD_g'
+      filename:
+        description: 'Output filename (include extension)'
+        required: true
+        default: 'video.mp4'
+
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download video
+        env:
+          VIDEO_URL: ${{ github.event.inputs.video_url }}
+          FILENAME: ${{ github.event.inputs.filename }}
+        run: |
+          curl -L --fail --retry 3 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
+            -o "$FILENAME" \
+            "$VIDEO_URL"
+          ls -lh "$FILENAME"
+
+      - name: Upload to Buzzheavier
+        env:
+          FILENAME: ${{ github.event.inputs.filename }}
+        run: |
+          RESPONSE=$(curl -sS --fail -T "$FILENAME" "https://w.buzzheavier.com/${FILENAME}")
+          echo "Raw response: $RESPONSE"
+
+          FILE_ID=$(echo "$RESPONSE" | jq -r '.data.id // empty')
+          if [ -n "$FILE_ID" ]; then
+            echo "Download URL: https://buzzheavier.com/${FILE_ID}"
+          else
+            echo "Upload finished, but could not parse file ID from response."
+            exit 1
+          fi
